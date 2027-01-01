@@ -1,0 +1,185 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+
+enum UserRole { USER ADMIN SUPER_ADMIN }
+enum UserStatus { ACTIVE SUSPENDED DELETED }
+enum MediaStatus { PENDING UPLOADED QUEUED PROCESSING READY FAILED }
+enum StorageProvider { LOCAL S3 }
+enum UploadStatus { ACTIVE COMPLETED EXPIRED ABORTED }
+enum TrackType { AUDIO SUBTITLE }
+enum ReactionType { LIKE DISLIKE }
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique @db.VarChar(255)
+  passwordHash String @map("password_hash")
+  displayName String? @map("display_name") @db.VarChar(120)
+  role UserRole @default(USER)
+  status UserStatus @default(ACTIVE)
+  emailVerified Boolean @default(false) @map("email_verified")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  profiles Profile[]
+  refreshTokens RefreshToken[]
+  @@map("users")
+}
+model Profile {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  name String @db.VarChar(100)
+  avatarUrl String? @map("avatar_url")
+  isKids Boolean @default(false) @map("is_kids")
+  maturityLevel String @default("ALL") @map("maturity_level") @db.VarChar(20)
+  language String @default("en") @db.VarChar(20)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([userId])
+  @@map("profiles")
+}
+model RefreshToken {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  tokenHash String @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+model Title {
+  id String @id @default(uuid()) @db.Uuid
+  type String @db.VarChar(20)
+  title String @db.VarChar(255)
+  originalTitle String? @map("original_title")
+  slug String? @unique @db.VarChar(300)
+  synopsis String?
+  releaseDate DateTime? @map("release_date") @db.Date
+  releaseYear Int? @map("release_year")
+  runtimeMinutes Int? @map("runtime_minutes")
+  certification String? @db.VarChar(30)
+  status String @default("DRAFT") @db.VarChar(20)
+  tmdbId BigInt? @unique @map("tmdb_id")
+  imdbId String? @unique @map("imdb_id") @db.VarChar(30)
+  imdbRating Decimal? @map("imdb_rating") @db.Decimal(3,1)
+  tmdbRating Decimal? @map("tmdb_rating") @db.Decimal(3,1)
+  posterUrl String? @map("poster_url")
+  backdropUrl String? @map("backdrop_url")
+  trailerUrl String? @map("trailer_url")
+  originalLanguage String? @map("original_language") @db.VarChar(20)
+  featured Boolean @default(false)
+  publishedAt DateTime? @map("published_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  mediaAssets MediaAsset[]
+  episodes Episode[]
+  @@index([type,status])
+  @@index([releaseYear])
+  @@map("titles")
+}
+model Episode {
+  id String @id @default(uuid()) @db.Uuid
+  titleId String @map("title_id") @db.Uuid
+  seasonNumber Int @map("season_number")
+  episodeNumber Int @map("episode_number")
+  name String @db.VarChar(255)
+  synopsis String?
+  runtimeMinutes Int? @map("runtime_minutes")
+  tmdbId BigInt? @map("tmdb_id")
+  mediaAssets MediaAsset[]
+  @@unique([titleId,seasonNumber,episodeNumber])
+  @@map("episodes")
+}
+model MediaAsset {
+  id String @id @default(uuid()) @db.Uuid
+  titleId String? @map("title_id") @db.Uuid
+  episodeId String? @map("episode_id") @db.Uuid
+  assetType String @default("VIDEO") @map("asset_type") @db.VarChar(30)
+  processingStatus MediaStatus @default(PENDING) @map("processing_status")
+  durationSeconds Int? @map("duration_seconds")
+  originalFilename String? @map("original_filename")
+  originalMimeType String? @map("original_mime_type")
+  originalSizeBytes BigInt? @map("original_size_bytes")
+  masterPlaylistKey String? @map("master_playlist_key")
+  thumbnailKey String? @map("thumbnail_key")
+  createdAt DateTime @default(now()) @map("created_at")
+  title Title? @relation(fields:[titleId], references:[id], onDelete:Cascade)
+  episode Episode? @relation(fields:[episodeId], references:[id], onDelete:Cascade)
+  storageObjects StorageObject[]
+  tracks MediaTrack[]
+  transcodeJobs TranscodeJob[]
+  uploadSessions UploadSession[]
+  @@index([processingStatus])
+  @@map("media_assets")
+}
+model StorageObject {
+  id String @id @default(uuid()) @db.Uuid
+  mediaAssetId String @map("media_asset_id") @db.Uuid
+  provider StorageProvider
+  bucketName String? @map("bucket_name")
+  objectKey String @map("object_key")
+  objectType String? @map("object_type") @db.VarChar(30)
+  sizeBytes BigInt? @map("size_bytes")
+  checksumSha256 String? @map("checksum_sha256") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at")
+  mediaAsset MediaAsset @relation(fields:[mediaAssetId], references:[id], onDelete:Cascade)
+  @@unique([provider,bucketName,objectKey])
+  @@map("storage_objects")
+}
+model MediaTrack {
+  id String @id @default(uuid()) @db.Uuid
+  mediaAssetId String @map("media_asset_id") @db.Uuid
+  trackType TrackType @map("track_type")
+  languageCode String? @map("language_code") @db.VarChar(20)
+  label String? @db.VarChar(100)
+  codec String? @db.VarChar(50)
+  objectKey String @map("object_key")
+  isDefault Boolean @default(false) @map("is_default")
+  isForced Boolean @default(false) @map("is_forced")
+  mediaAsset MediaAsset @relation(fields:[mediaAssetId], references:[id], onDelete:Cascade)
+  @@map("media_tracks")
+}
+model TranscodeJob {
+  id String @id @default(uuid()) @db.Uuid
+  mediaAssetId String @map("media_asset_id") @db.Uuid
+  status String @default("QUEUED") @db.VarChar(30)
+  progress Int @default(0)
+  targetStorage String @map("target_storage") @db.VarChar(20)
+  requestedQualities Json @default("[\"360p\",\"480p\",\"720p\"]")
+  errorMessage String? @map("error_message")
+  startedAt DateTime? @map("started_at")
+  completedAt DateTime? @map("completed_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  mediaAsset MediaAsset @relation(fields:[mediaAssetId], references:[id], onDelete:Cascade)
+  @@index([status,createdAt])
+  @@map("transcode_jobs")
+}
+model UploadSession {
+  id String @id @default(uuid()) @db.Uuid
+  mediaAssetId String @map("media_asset_id") @db.Uuid
+  uploadId String @unique @map("upload_id")
+  originalFilename String @map("original_filename")
+  totalSizeBytes BigInt @map("total_size_bytes")
+  uploadedSizeBytes BigInt @default(0) @map("uploaded_size_bytes")
+  chunkSizeBytes BigInt @map("chunk_size_bytes")
+  totalChunks Int @map("total_chunks")
+  receivedChunks Json @default("[]") @map("received_chunks")
+  status UploadStatus @default(ACTIVE)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  mediaAsset MediaAsset @relation(fields:[mediaAssetId], references:[id], onDelete:Cascade)
+  @@index([status,expiresAt])
+  @@map("upload_sessions")
+}
+model WatchHistory {
+  id String @id @default(uuid()) @db.Uuid
+  profileId String @map("profile_id") @db.Uuid
+  titleId String? @map("title_id") @db.Uuid
+  episodeId String? @map("episode_id") @db.Uuid
+  positionSeconds Int @default(0) @map("position_seconds")
+  durationSeconds Int @default(0) @map("duration_seconds")
+  completed Boolean @default(false)
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@map("watch_history")
+}

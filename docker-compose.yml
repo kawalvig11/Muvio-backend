@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: muvio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-muvio_dev_password}
+      POSTGRES_DB: muvio_db
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U muvio -d muvio_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis_data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build: .
+    command: sh -c "npx prisma migrate deploy && npx prisma db seed && node dist/main.js"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://muvio:${POSTGRES_PASSWORD:-muvio_dev_password}@postgres:5432/muvio_db?schema=public
+      REDIS_HOST: redis
+    ports: ["4000:4000"]
+    volumes: ["muvio_media:/app/storage", "muvio_tmp:/app/tmp"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+  worker:
+    build: .
+    command: ["node", "dist/workers/transcoding.worker.js"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://muvio:${POSTGRES_PASSWORD:-muvio_dev_password}@postgres:5432/muvio_db?schema=public
+      REDIS_HOST: redis
+    volumes: ["muvio_media:/app/storage", "muvio_tmp:/app/tmp"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+volumes:
+  postgres_data:
+  redis_data:
+  muvio_media:
+  muvio_tmp:
