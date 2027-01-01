@@ -20,7 +20,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
     }));const rewritten=rewrittenLines.join('\n');
     res.setHeader('Content-Type',types[ext]);res.setHeader('Cache-Control','private, no-store');res.send(rewritten);return;
   }
-  res.setHeader('Content-Type',types[ext]||'application/octet-stream');res.setHeader('Cache-Control','private, max-age=60');res.send(data);
+  const contentType=ext?types[ext]:undefined;res.setHeader('Content-Type',contentType||'application/octet-stream');res.setHeader('Cache-Control','private, max-age=60');res.send(data);
  }
  @UseGuards(JwtAuthGuard)
  @Get('assets/:id/urls') async urls(@Param('id') id:string){const asset=await this.db.mediaAsset.findUnique({where:{id}});if(!asset||asset.processingStatus!=='READY'||!asset.masterPlaylistKey)throw new NotFoundException('Playable media not found');return {mediaAssetId:id,playbackUrls:{LOCAL:await this.local.signedUrl(asset.masterPlaylistKey,300)},expiresInSeconds:300};}
