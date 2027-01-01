@@ -1,13 +1,54 @@
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+generator client {
+  provider = "prisma-client-js"
+}
 
-enum UserRole { USER ADMIN SUPER_ADMIN }
-enum UserStatus { ACTIVE SUSPENDED DELETED }
-enum MediaStatus { PENDING UPLOADED QUEUED PROCESSING READY FAILED }
-enum StorageProvider { LOCAL S3 }
-enum UploadStatus { ACTIVE COMPLETED EXPIRED ABORTED }
-enum TrackType { AUDIO SUBTITLE }
-enum ReactionType { LIKE DISLIKE }
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum MediaStatus {
+  PENDING
+  UPLOADED
+  QUEUED
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum StorageProvider {
+  LOCAL
+  S3
+}
+
+enum UploadStatus {
+  ACTIVE
+  COMPLETED
+  EXPIRED
+  ABORTED
+}
+
+enum TrackType {
+  AUDIO
+  SUBTITLE
+}
+
+enum ReactionType {
+  LIKE
+  DISLIKE
+}
 
 model User {
   id String @id @default(uuid()) @db.Uuid
@@ -81,6 +122,7 @@ model Title {
 model Episode {
   id String @id @default(uuid()) @db.Uuid
   titleId String @map("title_id") @db.Uuid
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
   seasonNumber Int @map("season_number")
   episodeNumber Int @map("episode_number")
   name String @db.VarChar(255)
